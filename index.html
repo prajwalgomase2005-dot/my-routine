@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#111827">
+<meta name="description" content="My Routine - your daily planner">
+<link rel="manifest" href="manifest.webmanifest">
+<title>My Routine</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#151d31;--muted:#9aa8c3;--accent:#7c9cff;--line:#29344d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f6fb;font:16px system-ui, sans-serif}
+header{padding:22px 18px 12px;max-width:850px;margin:auto}h1{margin:0;font-size:27px}header p{margin:5px 0;color:var(--muted)}
+main{max-width:850px;margin:auto;padding:10px 16px 40px}.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.card,.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:15px}
+.stat strong{font-size:23px;display:block}.stat span{font-size:12px;color:var(--muted)}
+.panel{margin-top:14px}h2{font-size:18px;margin:0 0 12px}
+form{display:flex;gap:8px;flex-wrap:wrap}input,select,button{font:inherit;border-radius:10px;border:1px solid var(--line);padding:11px;background:#0e1629;color:#fff}
+input{flex:1;min-width:140px}button{background:var(--accent);color:#091126;border:0;font-weight:650;cursor:pointer}
+.task{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}.task:last-child{border:0}
+.task label{flex:1;overflow-wrap:anywhere}.task.done label{text-decoration:line-through;color:var(--muted)}
+.task input{flex:0 0 auto;min-width:auto;width:19px;height:19px}.del{background:#392334;color:#ffd5df;padding:7px 10px}
+.small{color:var(--muted);font-size:13px}.empty{color:var(--muted);text-align:center;padding:20px}
+.progress{height:9px;background:#26324a;border-radius:20px;overflow:hidden;margin-top:8px}.progress div{height:100%;background:#79d6b0;width:0}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:24px}
+@media(max-width:450px){.stats{gap:7px}.card{padding:11px}.stat strong{font-size:20px}}
+</style>
+</head>
+<body>
+<header><h1>🌤️ My Routine</h1><p id="today"></p></header>
+<main>
+<section class="stats">
+<div class="card stat"><strong id="total">0</strong><span>Total tasks</span></div>
+<div class="card stat"><strong id="done">0</strong><span>Completed</span></div>
+<div class="card stat"><strong id="percent">0%</strong><span>Progress</span></div>
+</section>
+<section class="panel"><h2>Today's progress</h2><div class="progress"><div id="bar"></div></div><p class="small" id="progressText">Let's make today count.</p></section>
+<section class="panel">
+<h2>Add a task</h2>
+<form id="taskForm"><input id="taskInput" placeholder="What do you need to do?" maxlength="100" required><input id="taskTime" type="time" aria-label="Task time"><button type="submit">Add task</button></form>
+</section>
+<section class="panel"><h2>Your daily plan</h2><div id="tasks"></div></section>
+<section class="panel">
+<h2>Backup</h2><p class="small">Download your tasks as a backup file or restore a previous backup.</p>
+<button id="exportBtn" type="button">Export backup</button>
+<label class="small" style="display:inline-block;margin-left:8px">Restore <input id="restoreInput" type="file" accept="application/json" style="max-width:170px"></label>
+</section>
+</main>
+<footer>My Routine · Your day, your way</footer>
+<script>
+const key='myRoutineTasks_v1';let tasks=JSON.parse(localStorage.getItem(key)||'[]');
+const $=id=>document.getElementById(id);
+$('today').textContent=new Date().toLocaleDateString(undefined,{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+function save(){localStorage.setItem(key,JSON.stringify(tasks));render()}
+function render(){
+ const done=tasks.filter(t=>t.done).length,total=tasks.length,p=total?Math.round(done/total*100):0;
+ $('total').textContent=total;$('done').textContent=done;$('percent').textContent=p+'%';$('bar').style.width=p+'%';
+ $('progressText').textContent=total?`${done} of ${total} tasks completed.`:'Add your first task to get started.';
+ const host=$('tasks');host.innerHTML='';
+ if(!total){host.innerHTML='<div class="empty">No tasks yet. Add one above.</div>';return}
+ [...tasks].sort((a,b)=>(a.time||'').localeCompare(b.time||'')).forEach(t=>{
+  const row=document.createElement('div');row.className='task'+(t.done?' done':'');
+  const cb=document.createElement('input');cb.type='checkbox';cb.checked=t.done;cb.setAttribute('aria-label','Mark task complete');cb.onchange=()=>{t.done=cb.checked;save()};
+  const label=document.createElement('label');label.textContent=(t.time?t.time+' · ':'')+t.text;
+  const del=document.createElement('button');del.className='del';del.textContent='Delete';del.onclick=()=>{tasks=tasks.filter(x=>x.id!==t.id);save()};
+  row.append(cb,label,del);host.append(row);
+ });
+}
+$('taskForm').addEventListener('submit',e=>{e.preventDefault();const text=$('taskInput').value.trim();if(!text)return;tasks.push({id:Date.now(),text,time:$('taskTime').value,done:false});$('taskInput').value='';$('taskTime').value='';save()});
+$('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify(tasks,null,2)],{type:'application/json'});const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='my-routine-backup.json';a.click();URL.revokeObjectURL(a.href)};
+$('restoreInput').onchange=async e=>{try{const data=JSON.parse(await e.target.files[0].text());if(!Array.isArray(data))throw Error();tasks=data;save();alert('Backup restored')}catch{alert('Invalid backup file')}e.target.value=''};
+render();
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('./sw.js').catch(()=>{});
+</script>
+</body></html>
